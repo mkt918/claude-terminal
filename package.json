@@ -1,0 +1,61 @@
+{
+  "name": "claude-terminal",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "dist": "electron-vite build && electron-builder --win",
+    "release": "electron-vite build && electron-builder --win --publish always",
+    "lint": "oxlint",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0",
+    "electron-store": "^11.0.2",
+    "electron-updater": "^6.8.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^43.4.0",
+    "electron-builder": "^26.15.0",
+    "electron-vite": "^5.0.0",
+    "oxlint": "^1.78.0",
+    "typescript": "~7.0.2",
+    "vite": "^7.0.0"
+  },
+  "build": {
+    "appId": "com.claudeterminal.app",
+    "productName": "ClaudeTerminal",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*"
+    ],
+    "asarUnpack": [
+      "**/node_modules/node-pty/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "mkt918",
+      "repo": "claude-terminal",
+      "releaseType": "release"
+    }
+  }
+}
