@@ -54,8 +54,7 @@
     "publish": {
       "provider": "github",
       "owner": "mkt918",
-      "repo": "claude-terminal",
-      "releaseType": "release"
+      "repo": "claude-terminal"
     }
   }
 }
