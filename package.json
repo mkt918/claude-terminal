@@ -45,7 +45,7 @@
       "**/node_modules/node-pty/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": ["nsis", "zip"]
     },
     "nsis": {
       "oneClick": false,
