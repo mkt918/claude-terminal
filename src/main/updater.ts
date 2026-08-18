@@ -1,5 +1,9 @@
 import { app, dialog, type BrowserWindow } from 'electron';
-import { autoUpdater } from 'electron-updater';
+// electron-updater は CommonJS モジュールで、パッケージ後の実行時（ESM の
+// externalize import経由）は named export が正しく解決されないため、
+// default import 経由で取り出す。
+import electronUpdaterPkg from 'electron-updater';
+const { autoUpdater } = electronUpdaterPkg;
 
 export function setupAutoUpdater(win: BrowserWindow): void {
   // 開発時（未パッケージ）はチェックしない
