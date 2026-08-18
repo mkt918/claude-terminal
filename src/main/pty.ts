@@ -68,11 +68,9 @@ export class PtyManager {
       this.sendExit(id, { exitCode, signal });
     });
 
-    if (options.kind === 'claude') {
-      const claudeCmd = resolveClaudeCommand();
-      if (claudeCmd) {
-        setTimeout(() => ptyProcess.write(`${quoteForShell(claudeCmd)}\r`), CLAUDE_LAUNCH_DELAY_MS);
-      }
+    const claudeCmd = resolveClaudeCommand();
+    if (claudeCmd) {
+      setTimeout(() => ptyProcess.write(`${quoteForShell(claudeCmd)}\r`), CLAUDE_LAUNCH_DELAY_MS);
     }
 
     return id;

@@ -1,10 +1,7 @@
 import type { Settings } from './settings';
 
-export type PtyKind = 'shell' | 'claude';
-
 export interface PtyCreateOptions {
   cwd: string;
-  kind: PtyKind;
   cols: number;
   rows: number;
 }
@@ -18,12 +15,21 @@ export interface ProjectEntry {
   id: string;
   name: string;
   path: string;
+  webUrl?: string;
 }
 
 export interface FsEntry {
   name: string;
   path: string;
   isDirectory: boolean;
+}
+
+export interface ClaudeInstallOption {
+  id: string;
+  label: string;
+  command: string;
+  installPath: string;
+  description: string;
 }
 
 export interface CcTermApi {
@@ -41,6 +47,8 @@ export interface CcTermApi {
     add(path: string): Promise<ProjectEntry>;
     remove(id: string): Promise<void>;
     pickFolder(): Promise<string | null>;
+    getRemoteUrl(path: string): Promise<string | null>;
+    setWebUrl(id: string, url: string | null): Promise<ProjectEntry | null>;
   };
   fs: {
     readDir(path: string, showExcluded?: boolean): Promise<FsEntry[]>;
@@ -62,6 +70,9 @@ export interface CcTermApi {
   };
   app: {
     onOpenPatchNotes(cb: () => void): () => void;
+    openExternal(url: string): void;
+    checkClaudeInstalled(): Promise<boolean>;
+    getClaudeInstallOptions(): Promise<ClaudeInstallOption[]>;
   };
 }
 

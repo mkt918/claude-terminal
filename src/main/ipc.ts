@@ -3,6 +3,7 @@ import { PtyManager } from './pty';
 import { ProjectRegistry } from './projects';
 import { readDirEntries, readFileText, assertRevealAllowed } from './fs-api';
 import { store, type StoreSchema } from './store';
+import { resolveClaudeCommand, getClaudeInstallOptions } from './shell';
 import { IPC } from '../shared/ipc-channels';
 import type { PtyCreateOptions } from '../shared/ipc-api';
 import type { Settings } from '../shared/settings';
@@ -30,6 +31,8 @@ export function registerIpcHandlers(win: BrowserWindow): PtyManager {
   ipcMain.handle(IPC.projectsAdd, (_event, path: string) => projects.add(path));
   ipcMain.handle(IPC.projectsRemove, (_event, id: string) => projects.remove(id));
   ipcMain.handle(IPC.projectsPickFolder, () => projects.pickFolder(win));
+  ipcMain.handle(IPC.projectsGetRemoteUrl, (_event, path: string) => projects.getRemoteUrl(path));
+  ipcMain.handle(IPC.projectsSetWebUrl, (_event, id: string, url: string | null) => projects.setWebUrl(id, url));
 
   ipcMain.handle(IPC.fsReadDir, (_event, path: string, showExcluded?: boolean) =>
     readDirEntries(path, showExcluded)
@@ -54,6 +57,13 @@ export function registerIpcHandlers(win: BrowserWindow): PtyManager {
     store.set('settings', merged);
     if (!win.isDestroyed()) win.webContents.send(IPC.settingsChanged, merged);
   });
+
+  ipcMain.on(IPC.appOpenExternal, (_event, url: string) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  });
+
+  ipcMain.handle(IPC.appCheckClaudeInstalled, () => Boolean(resolveClaudeCommand()));
+  ipcMain.handle(IPC.appGetClaudeInstallOptions, () => getClaudeInstallOptions());
 
   return ptyManager;
 }

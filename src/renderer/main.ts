@@ -1,5 +1,5 @@
 import './styles.css';
-import { TabBar, type TabCommand, type LayoutMode } from './tabs/tab-bar';
+import { TabBar, type TabCommand, type LayoutMode, type TabContent } from './tabs/tab-bar';
 import { TerminalView } from './tabs/terminal-view';
 import { FilePreviewView } from './tabs/file-preview-view';
 import { ProjectList } from './sidebar/project-list';
@@ -7,8 +7,10 @@ import { FileTree } from './sidebar/file-tree';
 import { SettingsPanel } from './settings/settings-panel';
 import { getSettings, onSettingsChange } from './settings/settings-store';
 import { UsageStatus, type UsageAlert } from './status/usage-status';
+import { ModelStatus } from './status/model-status';
+import { ClaudeInstallStatus } from './status/claude-install';
 import { CHROME_PRESETS, THEME_PRESETS, type Settings } from '../shared/settings';
-import type { ProjectEntry } from '../shared/ipc-api';
+import type { ProjectEntry, ClaudeInstallOption } from '../shared/ipc-api';
 import patchNotesContent from '../../CHANGELOG.md?raw';
 
 const DEFAULT_SIDEBAR_WIDTH = 260;
@@ -62,10 +64,9 @@ if (app) {
   void getSettings().then(applyChromeTheme);
   onSettingsChange(applyChromeTheme);
 
-  const tabBar = new TabBar((kind) => {
+  const tabBar = new TabBar(() => {
     const view = new TerminalView({
       cwd: projectList.getSelected()?.path ?? '',
-      kind,
       onTabCommand: handleTabCommand,
       onUsageAlert: handleUsageAlert
     });
@@ -76,7 +77,7 @@ if (app) {
   function handleTabCommand(command: TabCommand): void {
     switch (command.type) {
       case 'new-tab':
-        tabBar.openNewTab('shell');
+        tabBar.openNewTab();
         break;
       case 'close-tab':
         void tabBar.closeActiveTab();
@@ -100,20 +101,38 @@ if (app) {
     usageStatus.reportAlert(alert);
   }
 
-  const usageStatus = new UsageStatus(() => {
+  const getActiveClaudeTab = (): TabContent | null => {
     const active = tabBar.getActiveTab();
     return active && active.kind === 'claude' ? active.content : null;
-  });
+  };
 
-  const openShell = (project: ProjectEntry, kind: 'shell' | 'claude'): void => {
+  const getActiveClaudeTabEntry = (): { id: string; content: TabContent } | null => {
+    const active = tabBar.getActiveTab();
+    return active && active.kind === 'claude' ? { id: active.id, content: active.content } : null;
+  };
+
+  const usageStatus = new UsageStatus(getActiveClaudeTab);
+  const modelStatus = new ModelStatus(getActiveClaudeTabEntry, (id, suffix) => tabBar.setTabSuffix(id, suffix));
+
+  const claudeInstallStatus = new ClaudeInstallStatus((option: ClaudeInstallOption) => {
+    const view = new TerminalView({
+      cwd: projectList.getSelected()?.path ?? '',
+      onTabCommand: handleTabCommand,
+      onUsageAlert: handleUsageAlert
+    });
+    tabBar.addTab('claude', view, 'Claude インストール');
+    void view.start().then(() => view.sendCommand(option.command));
+  });
+  window.addEventListener('focus', () => void claudeInstallStatus.refresh());
+
+  const openClaude = (project: ProjectEntry): void => {
     const view = new TerminalView({
       cwd: project.path,
-      kind,
       onTabCommand: handleTabCommand,
       onUsageAlert: handleUsageAlert
     });
     void view.start();
-    tabBar.addTab(kind, view, `${kind === 'claude' ? 'Claude' : 'シェル'}: ${project.name}`);
+    tabBar.addTab('claude', view, `Claude: ${project.name}`);
   };
 
   const openFile = async (path: string): Promise<void> => {
@@ -135,8 +154,7 @@ if (app) {
       void fileTree.setRoot(project.path);
       window.api.config.set('lastProjectId', project.id);
     },
-    onOpenShell: (project) => openShell(project, 'shell'),
-    onOpenClaude: (project) => openShell(project, 'claude'),
+    onOpenClaude: (project) => openClaude(project),
     onReveal: (project) => window.api.fs.revealInExplorer(project.path),
     onRemove: () => {
       // ProjectList 側で一覧の再取得まで完了しているため追加処理は不要
@@ -220,7 +238,16 @@ if (app) {
   tabBarRow.className = 'tab-bar-row';
   tabBarRow.appendChild(layoutSwitcher);
   tabBarRow.appendChild(tabBar.el);
+  tabBarRow.appendChild(modelStatus.el);
   tabBarRow.appendChild(usageStatus.el);
+  tabBarRow.appendChild(claudeInstallStatus.el);
+
+  const closeNonClaudeBtn = document.createElement('button');
+  closeNonClaudeBtn.className = 'settings-open-btn';
+  closeNonClaudeBtn.textContent = '🧹';
+  closeNonClaudeBtn.title = 'Claude タブ以外をすべて閉じる';
+  closeNonClaudeBtn.addEventListener('click', () => void tabBar.closeNonClaudeTabs());
+  tabBarRow.appendChild(closeNonClaudeBtn);
 
   const settingsBtn = document.createElement('button');
   settingsBtn.className = 'settings-open-btn';
@@ -240,14 +267,13 @@ if (app) {
   app.appendChild(shell);
   app.appendChild(settingsPanel.el);
 
-  const firstShell = new TerminalView({
+  const firstTab = new TerminalView({
     cwd: '',
-    kind: 'shell',
     onTabCommand: handleTabCommand,
     onUsageAlert: handleUsageAlert
   });
-  void firstShell.start();
-  tabBar.addTab('shell', firstShell);
+  void firstTab.start();
+  tabBar.addTab('claude', firstTab);
 
   let patchNotesTabId: string | null = null;
   window.api.app.onOpenPatchNotes(() => {
@@ -270,7 +296,7 @@ if (app) {
       const settings = await getSettings();
       const project = projectList.getSelected();
       if (settings.autoStartClaudeOnLaunch && project) {
-        openShell(project, 'claude');
+        openClaude(project);
       }
     }
   })();

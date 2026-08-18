@@ -10,6 +10,8 @@ export const IPC = {
   projectsAdd: 'projects:add',
   projectsRemove: 'projects:remove',
   projectsPickFolder: 'projects:pick-folder',
+  projectsGetRemoteUrl: 'projects:get-remote-url',
+  projectsSetWebUrl: 'projects:set-web-url',
   fsReadDir: 'fs:read-dir',
   fsReadFile: 'fs:read-file',
   fsRevealInExplorer: 'fs:reveal',
@@ -20,5 +22,8 @@ export const IPC = {
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
   settingsChanged: 'settings:changed',
-  appOpenPatchNotes: 'app:open-patch-notes'
+  appOpenPatchNotes: 'app:open-patch-notes',
+  appOpenExternal: 'app:open-external',
+  appCheckClaudeInstalled: 'app:check-claude-installed',
+  appGetClaudeInstallOptions: 'app:get-claude-install-options'
 } as const;

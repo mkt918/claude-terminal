@@ -1,4 +1,4 @@
-export type TabKind = 'shell' | 'claude' | 'file';
+export type TabKind = 'claude' | 'file';
 export type LayoutMode = 'single' | 'split-2h' | 'split-2v' | 'split-4';
 
 export type TabCommand =
@@ -21,11 +21,16 @@ export interface TabContent {
 interface Tab {
   id: string;
   kind: TabKind;
-  title: string;
+  baseTitle: string;
+  suffix: string | null;
   content: TabContent;
 }
 
-type NewTabFactory = (kind: 'shell' | 'claude') => TabContent;
+function displayTitle(tab: Tab): string {
+  return tab.suffix ? `${tab.baseTitle} ${tab.suffix}` : tab.baseTitle;
+}
+
+type NewTabFactory = () => TabContent;
 
 const SLOT_COUNTS: Record<LayoutMode, number> = {
   single: 1,
@@ -44,7 +49,6 @@ export class TabBar {
   private layout: LayoutMode = 'single';
   private slots: (string | null)[] = [null];
   private focusedSlot = 0;
-  private shellCount = 0;
   private claudeCount = 0;
   private fileCount = 0;
 
@@ -69,7 +73,7 @@ export class TabBar {
 
   addTab(kind: TabKind, content: TabContent, title?: string): string {
     const id = crypto.randomUUID();
-    const tab: Tab = { id, kind, title: title ?? this.defaultTitle(kind), content };
+    const tab: Tab = { id, kind, baseTitle: title ?? this.defaultTitle(kind), suffix: null, content };
     this.tabs.push(tab);
     content.el.style.display = 'none';
     this.hiddenEl.appendChild(content.el);
@@ -153,10 +157,19 @@ export class TabBar {
     if (tab) this.activate(tab.id);
   }
 
-  getActiveTab(): { kind: TabKind; content: TabContent } | null {
+  getActiveTab(): { id: string; kind: TabKind; content: TabContent } | null {
     const id = this.focusedTabId();
     const tab = id ? this.tabs.find((t) => t.id === id) : undefined;
-    return tab ? { kind: tab.kind, content: tab.content } : null;
+    return tab ? { id: tab.id, kind: tab.kind, content: tab.content } : null;
+  }
+
+  /** タブ表示名の末尾に付ける補足ラベルを設定する（例: "(Opus/High)"）。null で解除。 */
+  setTabSuffix(id: string, suffix: string | null): void {
+    const tab = this.tabs.find((t) => t.id === id);
+    if (!tab || tab.suffix === suffix) return;
+    tab.suffix = suffix;
+    this.renderStrip();
+    this.renderPanes();
   }
 
   activateIfExists(id: string): boolean {
@@ -165,8 +178,16 @@ export class TabBar {
     return true;
   }
 
-  openNewTab(kind: 'shell' | 'claude'): void {
-    this.addTab(kind, this.newTabFactory(kind));
+  openNewTab(): void {
+    this.addTab('claude', this.newTabFactory());
+  }
+
+  /** Claude タブ以外（ファイルプレビューなど）を一括で閉じる。 */
+  async closeNonClaudeTabs(): Promise<void> {
+    const targets = this.tabs.filter((t) => t.kind !== 'claude').map((t) => t.id);
+    for (const id of targets) {
+      await this.closeTab(id);
+    }
   }
 
   async closeActiveTab(): Promise<void> {
@@ -180,7 +201,7 @@ export class TabBar {
     const tab = this.tabs[index];
 
     if (tab.content.isAlive?.()) {
-      const ok = window.confirm(`「${tab.title}」を閉じますか？実行中のプロセスは終了します。`);
+      const ok = window.confirm(`「${displayTitle(tab)}」を閉じますか？実行中のプロセスは終了します。`);
       if (!ok) return;
     }
 
@@ -213,8 +234,7 @@ export class TabBar {
 
   private defaultTitle(kind: TabKind): string {
     if (kind === 'claude') return `Claude ${++this.claudeCount}`;
-    if (kind === 'file') return `ファイル ${++this.fileCount}`;
-    return `シェル ${++this.shellCount}`;
+    return `ファイル ${++this.fileCount}`;
   }
 
   private renderStrip(): void {
@@ -227,6 +247,7 @@ export class TabBar {
       const item = document.createElement('div');
       item.className =
         'tab' +
+        ` tab-kind-${tab.kind}` +
         (tab.id === this.activeId && this.layout === 'single' ? ' tab-active' : '') +
         (isInSlot ? ' tab-in-slot' : '');
       item.addEventListener('click', () => this.activate(tab.id));
@@ -240,7 +261,7 @@ export class TabBar {
 
       const label = document.createElement('span');
       label.className = 'tab-label';
-      label.textContent = tab.title;
+      label.textContent = displayTitle(tab);
       item.appendChild(label);
 
       const close = document.createElement('span');
@@ -255,16 +276,10 @@ export class TabBar {
       this.el.appendChild(item);
     }
 
-    const newShell = document.createElement('div');
-    newShell.className = 'tab-new';
-    newShell.textContent = '+ シェル';
-    newShell.addEventListener('click', () => this.addTab('shell', this.newTabFactory('shell')));
-    this.el.appendChild(newShell);
-
     const newClaude = document.createElement('div');
     newClaude.className = 'tab-new';
     newClaude.textContent = '+ Claude';
-    newClaude.addEventListener('click', () => this.addTab('claude', this.newTabFactory('claude')));
+    newClaude.addEventListener('click', () => this.addTab('claude', this.newTabFactory()));
     this.el.appendChild(newClaude);
   }
 
@@ -284,7 +299,7 @@ export class TabBar {
       if (this.layout !== 'single') {
         const header = document.createElement('div');
         header.className = 'pane-header';
-        header.textContent = tab ? tab.title : '（空き — タブをクリックして配置）';
+        header.textContent = tab ? displayTitle(tab) : '（空き — タブをクリックして配置）';
         pane.appendChild(header);
       }
 

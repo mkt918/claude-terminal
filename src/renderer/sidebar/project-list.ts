@@ -2,7 +2,6 @@ import type { ProjectEntry } from '../../shared/ipc-api';
 
 export interface ProjectListCallbacks {
   onSelect(project: ProjectEntry): void;
-  onOpenShell(project: ProjectEntry): void;
   onOpenClaude(project: ProjectEntry): void;
   onReveal(project: ProjectEntry): void;
   onRemove(project: ProjectEntry): void;
@@ -86,24 +85,49 @@ export class ProjectList {
       row.addEventListener('click', () => this.select(project));
       row.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        this.openMenu(event.clientX, event.clientY, [
+        const items: MenuItem[] = [
           { label: 'Claude を開く', onClick: () => this.callbacks.onOpenClaude(project) },
-          { label: 'シェルを開く', onClick: () => this.callbacks.onOpenShell(project) },
           { label: 'エクスプローラーで表示', onClick: () => this.callbacks.onReveal(project) },
-          {
-            label: '一覧から削除',
-            onClick: () => {
-              void window.api.projects.remove(project.id).then(() => {
-                if (this.selectedId === project.id) this.selectedId = null;
-                void this.refresh();
-              });
-              this.callbacks.onRemove(project);
-            }
+          { label: 'GitHub で開く', onClick: () => void this.openGitHub(project) }
+        ];
+        if (project.webUrl) {
+          const webUrl = project.webUrl;
+          items.push({ label: 'Web アプリを開く', onClick: () => window.api.app.openExternal(webUrl) });
+          items.push({ label: 'Web アプリ URL を編集...', onClick: () => void this.promptWebUrl(project) });
+        } else {
+          items.push({ label: 'Web アプリ URL を設定...', onClick: () => void this.promptWebUrl(project) });
+        }
+        items.push({
+          label: '一覧から削除',
+          onClick: () => {
+            void window.api.projects.remove(project.id).then(() => {
+              if (this.selectedId === project.id) this.selectedId = null;
+              void this.refresh();
+            });
+            this.callbacks.onRemove(project);
           }
-        ]);
+        });
+        this.openMenu(event.clientX, event.clientY, items);
       });
       this.listEl.appendChild(row);
     }
+  }
+
+  private async openGitHub(project: ProjectEntry): Promise<void> {
+    const url = await window.api.projects.getRemoteUrl(project.path);
+    if (!url) {
+      window.alert('この プロジェクトには Git リモート (origin) が設定されていません。');
+      return;
+    }
+    window.api.app.openExternal(url);
+  }
+
+  private async promptWebUrl(project: ProjectEntry): Promise<void> {
+    const input = window.prompt('Web アプリの URL を入力してください', project.webUrl ?? 'https://');
+    if (input === null) return;
+    const trimmed = input.trim();
+    await window.api.projects.setWebUrl(project.id, trimmed === '' ? null : trimmed);
+    await this.refresh();
   }
 
   private openMenu(x: number, y: number, items: MenuItem[]): void {

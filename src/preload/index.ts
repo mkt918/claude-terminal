@@ -25,7 +25,9 @@ const api: CcTermApi = {
     list: () => ipcRenderer.invoke(IPC.projectsList),
     add: (path) => ipcRenderer.invoke(IPC.projectsAdd, path),
     remove: (id) => ipcRenderer.invoke(IPC.projectsRemove, id),
-    pickFolder: () => ipcRenderer.invoke(IPC.projectsPickFolder)
+    pickFolder: () => ipcRenderer.invoke(IPC.projectsPickFolder),
+    getRemoteUrl: (path) => ipcRenderer.invoke(IPC.projectsGetRemoteUrl, path),
+    setWebUrl: (id, url) => ipcRenderer.invoke(IPC.projectsSetWebUrl, id, url)
   },
   fs: {
     readDir: (path, showExcluded) => ipcRenderer.invoke(IPC.fsReadDir, path, showExcluded),
@@ -54,7 +56,10 @@ const api: CcTermApi = {
       const listener = () => cb();
       ipcRenderer.on(IPC.appOpenPatchNotes, listener);
       return () => ipcRenderer.removeListener(IPC.appOpenPatchNotes, listener);
-    }
+    },
+    openExternal: (url) => ipcRenderer.send(IPC.appOpenExternal, url),
+    checkClaudeInstalled: () => ipcRenderer.invoke(IPC.appCheckClaudeInstalled),
+    getClaudeInstallOptions: () => ipcRenderer.invoke(IPC.appGetClaudeInstallOptions)
   }
 };
 

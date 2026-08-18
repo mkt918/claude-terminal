@@ -2,8 +2,8 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
-import type { PtyKind } from '../../shared/ipc-api';
 import type { TabCommand, LayoutMode } from './tab-bar';
 import type { Settings } from '../../shared/settings';
 import { DEFAULT_SETTINGS, THEME_PRESETS } from '../../shared/settings';
@@ -12,7 +12,6 @@ import type { UsageAlert } from '../status/usage-status';
 
 export interface TerminalViewOptions {
   cwd: string;
-  kind: PtyKind;
   onTabCommand?: (command: TabCommand) => void;
   onUsageAlert?: (alert: UsageAlert) => void;
 }
@@ -35,11 +34,24 @@ const LAYOUT_SHORTCUTS: Record<string, LayoutMode> = {
   '4': 'split-4'
 };
 
+const SEARCH_DECORATIONS = {
+  matchBackground: '#5a4a1e',
+  matchBorder: '#f9a825',
+  matchOverviewRuler: '#f9a825',
+  activeMatchBackground: '#8a6a1e',
+  activeMatchBorder: '#ffd54f',
+  activeMatchColorOverviewRuler: '#ffd54f'
+};
+
 export class TerminalView {
   readonly el: HTMLDivElement;
   private readonly term: Terminal;
   private readonly fitAddon = new FitAddon();
+  private readonly searchAddon = new SearchAddon();
   private readonly resizeObserver: ResizeObserver;
+  private readonly searchBar: HTMLDivElement;
+  private readonly searchInput: HTMLInputElement;
+  private readonly searchCount: HTMLSpanElement;
   private ptyId: string | null = null;
   private disposeData: (() => void) | null = null;
   private disposeExit: (() => void) | null = null;
@@ -57,6 +69,8 @@ export class TerminalView {
     this.term.loadAddon(this.fitAddon);
     this.term.loadAddon(new Unicode11Addon());
     this.term.unicode.activeVersion = '11';
+    this.term.loadAddon(this.searchAddon);
+    this.searchAddon.onDidChangeResults((result) => this.renderSearchCount(result.resultIndex, result.resultCount));
 
     this.term.open(this.el);
 
@@ -77,6 +91,12 @@ export class TerminalView {
     this.el.addEventListener('dragover', (event) => event.preventDefault());
     this.el.addEventListener('drop', (event) => this.handleDrop(event));
 
+    const { bar, input, count } = this.buildSearchBar();
+    this.searchBar = bar;
+    this.searchInput = input;
+    this.searchCount = count;
+    this.el.appendChild(this.searchBar);
+
     this.resizeObserver = new ResizeObserver(() => this.scheduleFit());
     this.resizeObserver.observe(this.el);
   }
@@ -92,7 +112,6 @@ export class TerminalView {
     this.fitAddon.fit();
     this.ptyId = await window.api.pty.create({
       cwd: this.options.cwd,
-      kind: this.options.kind,
       cols: this.term.cols,
       rows: this.term.rows
     });
@@ -100,7 +119,7 @@ export class TerminalView {
 
     this.disposeData = window.api.pty.onData((id, data) => {
       if (id !== this.ptyId) return;
-      if (this.options.kind === 'claude') this.scanForUsageAlert(data);
+      this.scanForUsageAlert(data);
       // ack は UTF-16 コード単位長で近似する（メイン側の watermark は目安の閾値でしかない）
       this.term.write(data, () => {
         if (this.ptyId) window.api.pty.ack(this.ptyId, data.length);
@@ -194,6 +213,10 @@ export class TerminalView {
       this.options.onTabCommand?.({ type: 'goto-tab', index: Number(event.key) - 1 });
       return false;
     }
+    if (ctrl && !shift && key === 'f') {
+      this.openSearch();
+      return false;
+    }
     if (ctrl && !shift && key === 'c') {
       if (this.term.hasSelection()) {
         window.api.clipboard.writeText(this.term.getSelection());
@@ -228,8 +251,7 @@ export class TerminalView {
     if (!settings.bellNotification) return;
     // このタブが表示中かつウィンドウがフォーカスされている間は、既に見えているので通知不要
     if (this.el.style.display !== 'none' && document.hasFocus()) return;
-    const kindLabel = this.options.kind === 'claude' ? 'Claude' : 'シェル';
-    new Notification(`ClaudeTerminal — ${kindLabel}`, { body: '通知（ベル）を受信しました' });
+    new Notification('ClaudeTerminal — Claude', { body: '通知（ベル）を受信しました' });
   }
 
   private async pasteFromClipboard(): Promise<void> {
@@ -246,6 +268,89 @@ export class TerminalView {
     if (paths.length === 0) return;
     const text = paths.map((p) => (/\s/.test(p) ? `"${p}"` : p)).join(' ');
     window.api.pty.write(this.ptyId, text);
+  }
+
+  private buildSearchBar(): { bar: HTMLDivElement; input: HTMLInputElement; count: HTMLSpanElement } {
+    const bar = document.createElement('div');
+    bar.className = 'terminal-search-bar';
+    bar.style.display = 'none';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'terminal-search-input';
+    input.placeholder = '検索...';
+    input.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.closeSearch();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        if (event.shiftKey) this.findPrevious();
+        else this.findNext();
+      }
+    });
+    input.addEventListener('input', () => this.findNext(true));
+    bar.appendChild(input);
+
+    const count = document.createElement('span');
+    count.className = 'terminal-search-count';
+    bar.appendChild(count);
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.textContent = '↑';
+    prevBtn.title = '前を検索 (Shift+Enter)';
+    prevBtn.addEventListener('click', () => this.findPrevious());
+    bar.appendChild(prevBtn);
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.textContent = '↓';
+    nextBtn.title = '次を検索 (Enter)';
+    nextBtn.addEventListener('click', () => this.findNext());
+    bar.appendChild(nextBtn);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    closeBtn.title = '閉じる (Esc)';
+    closeBtn.addEventListener('click', () => this.closeSearch());
+    bar.appendChild(closeBtn);
+
+    return { bar, input, count };
+  }
+
+  private openSearch(): void {
+    this.searchBar.style.display = 'flex';
+    this.searchInput.focus();
+    this.searchInput.select();
+  }
+
+  private closeSearch(): void {
+    this.searchBar.style.display = 'none';
+    this.searchAddon.clearDecorations();
+    this.term.focus();
+  }
+
+  private findNext(incremental = false): void {
+    const term = this.searchInput.value;
+    if (!term) {
+      this.searchAddon.clearDecorations();
+      this.renderSearchCount(-1, 0);
+      return;
+    }
+    this.searchAddon.findNext(term, { incremental, decorations: SEARCH_DECORATIONS });
+  }
+
+  private findPrevious(): void {
+    const term = this.searchInput.value;
+    if (!term) return;
+    this.searchAddon.findPrevious(term, { decorations: SEARCH_DECORATIONS });
+  }
+
+  private renderSearchCount(resultIndex: number, resultCount: number): void {
+    this.searchCount.textContent = resultCount > 0 ? `${resultIndex + 1}/${resultCount}` : this.searchInput.value ? '0/0' : '';
   }
 }
 

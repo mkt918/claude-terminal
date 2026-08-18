@@ -239,6 +239,25 @@ body {
   overflow-x: auto;
 }
 
+.model-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border-left: 1px solid var(--cc-border);
+}
+
+.model-status-select {
+  background: var(--cc-bg-alt);
+  color: var(--cc-text);
+  border: 1px solid var(--cc-border);
+  border-radius: 3px;
+  padding: 2px 4px;
+  font-size: 11px;
+  max-width: 100px;
+}
+
 .usage-status {
   position: relative;
   display: flex;
@@ -420,17 +439,81 @@ body {
   background: var(--cc-bg-alt);
 }
 
+.claude-install-btn {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 0 10px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--cc-border);
+  color: #f9a825;
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.claude-install-btn:hover {
+  background: var(--cc-bg-alt);
+}
+
+.install-menu {
+  position: fixed;
+  z-index: 1000;
+  background: var(--cc-bg);
+  border: 1px solid var(--cc-border);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  border-radius: 4px;
+  padding: 4px 0;
+  min-width: 260px;
+  max-width: 340px;
+}
+
+.install-menu-item {
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.install-menu-item:hover {
+  background: var(--cc-bg-alt);
+}
+
+.install-menu-item-title {
+  font-size: 12px;
+  color: var(--cc-text);
+}
+
+.install-menu-item-path {
+  font-size: 11px;
+  color: #f9a825;
+  font-family: monospace;
+  word-break: break-all;
+  margin-top: 2px;
+}
+
+.install-menu-item-desc {
+  font-size: 11px;
+  color: var(--cc-text-muted);
+  margin-top: 2px;
+}
+
 .tab {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 6px 10px 6px 7px;
   font-size: 12px;
   color: var(--cc-text);
   border-right: 1px solid var(--cc-border);
+  border-left: 3px solid transparent;
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
+}
+
+.tab-kind-claude {
+  border-left-color: #d97757;
 }
 
 .tab-active {
@@ -556,9 +639,57 @@ body {
 }
 
 .terminal-view {
+  position: relative;
   width: 100%;
   height: 100%;
   padding: 4px;
+}
+
+.terminal-search-bar {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  background: var(--cc-bg-alt);
+  border: 1px solid var(--cc-border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.terminal-search-input {
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  border: 1px solid var(--cc-border);
+  border-radius: 3px;
+  padding: 3px 6px;
+  font-size: 12px;
+  width: 160px;
+}
+
+.terminal-search-count {
+  font-size: 11px;
+  color: var(--cc-text-muted);
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-search-bar button {
+  background: transparent;
+  border: 1px solid var(--cc-border);
+  color: var(--cc-text);
+  border-radius: 3px;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.terminal-search-bar button:hover {
+  background: var(--cc-bg);
 }
 
 .settings-overlay {
